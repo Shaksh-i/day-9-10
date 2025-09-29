@@ -1,0 +1,259 @@
+Django Decorators — Step-by-Step Setup & Testing 
+
+Step 1: Create Virtual Environment 
+
+python -m venv my_project_env 
+
+# Activate it 
+
+# On macOS/Linux: 
+
+source my_project_env/bin/activate 
+
+# On Windows: 
+
+my_project_env\Scripts\activate 
+
+Step 2: Install Django 
+
+pip install django 
+
+ 
+
+Step 3: Create Project & App 
+
+django-admin startproject my_project . 
+
+python manage.py startapp my_app 
+
+Step 4: Configure Settings 
+
+Open my_project/settings.py: 
+
+Add app to INSTALLED_APPS: 
+
+INSTALLED_APPS = [ 
+
+    'django.contrib.admin', 
+
+    'django.contrib.auth', 
+
+    'django.contrib.contenttypes', 
+
+    'django.contrib.sessions', 
+
+    'django.contrib.messages', 
+
+    'django.contrib.staticfiles', 
+
+    'my_app', 
+
+] 
+
+Add caching (for @cache_page): 
+
+CACHES = { 
+
+    'default': { 
+
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 
+
+        'LOCATION': 'unique-string', 
+
+    } 
+
+} 
+
+Add login URL (for @login_required): 
+
+LOGIN_URL = '/admin/login/' 
+
+Step 5: Define a Model with Custom Permission 
+
+Create my_app/models.py: 
+
+from django.db import models 
+
+from django.contrib.auth.models import User 
+
+ 
+
+class UserProfile(models.Model): 
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE) 
+
+    bio = models.TextField() 
+
+ 
+
+    class Meta: 
+
+        permissions = [ 
+
+            ("can_add_user", "Can add a new user to the system"), 
+
+        ] 
+
+Step 6: Create Views with Decorators 
+
+Edit my_app/views.py: 
+
+from django.shortcuts import render 
+
+from django.contrib.auth.decorators import login_required, permission_required 
+
+from django.views.decorators.http import require_http_methods 
+
+from django.views.decorators.cache import cache_page 
+
+from django.http import HttpResponse 
+
+import datetime 
+
+ 
+
+# 1. @login_required 
+
+@login_required 
+
+def dashboard(request): 
+
+    return HttpResponse(f"Hello {request.user.username}, welcome to your dashboard!") 
+
+ 
+
+# 2. @permission_required 
+
+@permission_required('my_app.can_add_user') 
+
+def add_user(request): 
+
+    return HttpResponse(" You have permission to add a user.") 
+
+ 
+
+# 3. @require_http_methods 
+
+@require_http_methods(["GET", "POST"]) 
+
+def contact(request): 
+
+    if request.method == "POST": 
+
+        return HttpResponse(" Thank you for your message!") 
+
+    return HttpResponse(" Please submit the contact form.") 
+
+ 
+
+# 4. @cache_page 
+
+@cache_page(60 * 5) 
+
+def static_content(request): 
+
+    current_time = datetime.datetime.now() 
+
+    return HttpResponse(f"This page was generated at: {current_time}") 
+
+Step 7: Create URL Patterns 
+
+Create my_app/urls.py: 
+
+from django.urls import path 
+
+from . import views 
+
+ 
+
+urlpatterns = [ 
+
+    path('dashboard/', views.dashboard, name='dashboard'), 
+
+    path('add-user/', views.add_user, name='add_user'), 
+
+    path('contact/', views.contact, name='contact'), 
+
+    path('static-content/', views.static_content, name='static_content'), 
+
+] 
+
+Update my_project/urls.py: 
+
+from django.contrib import admin 
+
+from django.urls import path, include 
+
+ 
+
+urlpatterns = [ 
+
+    path('admin/', admin.site.urls), 
+
+    path('my-app/', include('my_app.urls')), 
+
+] 
+
+Step 8: Apply Migrations & Create Superuser 
+
+python manage.py makemigrations 
+
+python manage.py migrate 
+
+python manage.py createsuperuser 
+
+Step 9: Run the Server 
+
+python manage.py runserver 
+
+Test Plan — How to Check Each Decorator 
+
+1. @login_required 
+
+Open: http://127.0.0.1:8000/my-app/dashboard/ 
+
+Behavior: 
+
+If not logged in → redirects to /admin/login/. 
+
+After logging in as superuser → shows “Hello <username>, welcome to your dashboard!”. 
+
+2. @permission_required 
+
+Open: http://127.0.0.1:8000/my-app/add-user/ 
+
+Behavior: 
+
+As superuser → shows  “You have permission to add a user.” 
+
+As normal user without permission → shows  403 Forbidden. 
+
+As normal user with permission → go to Admin → Users → assign permission Can add a new user to the system → log in → see ✅ message. 
+
+3. @require_http_methods 
+
+Open: http://127.0.0.1:8000/my-app/contact/ 
+
+Behavior: 
+
+GET request → shows “Please submit the contact form.” 
+
+POST request (e.g. via form or curl -X POST) → shows “Thank you for your message!”. 
+
+Any other method (PUT, DELETE) →  405 Method Not Allowed. 
+
+ 
+
+4. @cache_page 
+
+Open: http://127.0.0.1:8000/my-app/static-content/ 
+
+Behavior: 
+
+First load → shows timestamp (e.g. This page was generated at: 2025-09-17 19:20:15). 
+
+Refresh within 5 minutes → timestamp does not change (cached). 
+
+Refresh after 5 minutes → new timestamp generated. 
+
+ 
